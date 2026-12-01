@@ -60,8 +60,7 @@ def title_of(issue) -> tuple[str, str]:
 st.set_page_config(page_title="مراجعة جودة البيانات", page_icon="🔎", layout="wide")
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
-html, body, .stApp *:not([data-testid="stIconMaterial"]):not(code) { font-family: 'IBM Plex Sans Arabic', sans-serif !important; }
+html, body, .stApp *:not([data-testid="stIconMaterial"]):not(code) { font-family: 'IBM Plex Sans Arabic', 'SF Arabic', 'Geeza Pro', 'Segoe UI', 'Noto Sans Arabic', sans-serif !important; }
 [data-testid="stVegaLiteChart"], .vega-embed { direction: ltr; }
 .stApp, section[data-testid="stSidebar"] { direction: rtl; text-align: right; }
 header[data-testid="stHeader"] { background: transparent; }
@@ -167,6 +166,7 @@ with st.sidebar:
     reviewer = st.text_input("اسم المراجع", value=st.session_state.get("reviewer", last.iloc[-1] if len(last) else ""))
     st.session_state["reviewer"] = reviewer
     st.caption("القرارات تنحفظ في " + ("practice_decisions.csv" if practice else "decisions.csv"))
+    st.caption("🔒 كل شي يشتغل على جهازك. الصفحة ما تحمّل شي من الإنترنت، ولا ترسل بيانات لأي مكان.")
 
 if not (REVIEW / "agent_suggestions.csv").exists():
     st.warning("ما فيه اقتراحات بعد. شغّل أول: python -m agent.run")

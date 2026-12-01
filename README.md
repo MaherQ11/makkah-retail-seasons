@@ -70,7 +70,7 @@ Details: [DATA_QUALITY_PROCESS.md](DATA_QUALITY_PROCESS.md)
 |---|---|---|
 | Gather facts (`context.py`) | For each issue: the value against its neighbouring weeks, the Hijri and Gregorian events that week, and how many other cities or sectors moved the same way. For names: spelling similarity and sales level where the two sources meet | No |
 | Triage (`rules.py`) | Suggests a decision with a confidence and a reason in simple Arabic. Explained issues are marked for quick approval; anything that would change the data, or that the facts don't explain, goes to a person | No |
-| Explain (`llm.py`, optional) | Claude reviews only the issues sent to a person. Its answer is limited to the allowed decisions, and any other answer becomes "needs review" | No |
+| Explain (`llm.py`, optional) | A language model reviews only the issues sent to a person: by default a local model through Ollama, so nothing leaves the machine; Claude's API only with `--allow-cloud`. Its answer is limited to the allowed decisions, and any other answer becomes "needs review" | No |
 | Review screen (`review_app.py`) | Shows the issue, the chart, the agent's suggestion and the facts behind it. The reviewer approves or decides otherwise; each decision is saved with name, time taken and whether it agreed with the agent | Writes `decisions.csv` only on the reviewer's click |
 
 ![How the agent handled the issues](data/review/agent_triage.png)
@@ -82,11 +82,18 @@ Details: [DATA_QUALITY_PROCESS.md](DATA_QUALITY_PROCESS.md)
 - For 3 weeks the agent says "needs review" instead of guessing.
 - Where it made a suggestion, it matched the reviewer's decision in 209 of 209 cases. Most decisions here were "keep", so this is an easy test; the real test is new data.
 
+**Runs locally, no data leaves the machine.** Many organisations can't send their data to an outside AI service. So by default:
+- The rules and the review screen run entirely on your computer. The screen loads no fonts or scripts from the internet, listens on `localhost` only, and sends no usage statistics.
+- The optional language model runs on your own machine through [Ollama](https://ollama.com). The code refuses to send to any address other than `localhost`.
+- Using Claude's API instead has to be switched on explicitly with `--allow-cloud`, and the run says where the data went.
+
 ```bash
-python -m agent.run                 # rules only, no API key needed
-python -m agent.run --mode llm      # + Claude for issues sent to a person (needs ANTHROPIC_API_KEY)
-streamlit run agent/review_app.py   # review screen; practice mode works on a separate copy
-python -m agent.evaluate            # compare the agent with the decisions made
+python -m agent.run                                   # rules only, fully local
+ollama pull qwen2.5:7b                                # once: download a local model (~5 GB)
+python -m agent.run --mode llm                        # + local model for issues sent to a person
+python -m agent.run --mode llm --backend claude --allow-cloud   # optional: Claude's API (data leaves the machine)
+streamlit run agent/review_app.py                     # review screen; practice mode works on a separate copy
+python -m agent.evaluate                              # compare the agent with the decisions made
 ```
 
 ## Notebooks
