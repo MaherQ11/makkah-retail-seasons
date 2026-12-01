@@ -38,23 +38,25 @@ def run_backend(sample: pd.DataFrame, backend: str) -> pd.DataFrame:
             s = llm.review(issue.to_dict(), ctx, triage(ctx), backend=backend)
             err = ""
         except Exception as e:  # keep going; record the failure
-            s, err = {"suggestion": "error", "confidence": "", "reason": ""}, str(e)[:200]
-        rows.append({"issue_id": issue.issue_id, f"{backend}_suggestion": s["suggestion"],
+            s, err = {"suggestion": "error", "confidence": "", "reason": "", "model_raw": "error", "vetoed": False}, str(e)[:200]
+        rows.append({"issue_id": issue.issue_id, f"{backend}_raw": s.get("model_raw", s["suggestion"]),
+                     f"{backend}_vetoed": s.get("vetoed", False), f"{backend}_suggestion": s["suggestion"],
                      f"{backend}_confidence": s["confidence"], f"{backend}_reason": s["reason"],
                      f"{backend}_seconds": round(time.time() - t0, 1), f"{backend}_error": err})
         print(f"  {backend} {i}/{len(sample)}: {issue.key} → {s['suggestion']}", flush=True)
     return pd.DataFrame(rows)
 
 
-def summary(df: pd.DataFrame, backend: str) -> dict:
-    s, d = df[f"{backend}_suggestion"], df["decision"]
+def summary(df: pd.DataFrame, backend: str, col: str = "suggestion", label: str = "") -> dict:
+    s, d = df[f"{backend}_{col}"], df["decision"]
     decided = ~s.isin(["needs_review", "error"])
-    return {"model": backend,
+    return {"model": label or backend,
             "agreed": int((s == d).sum()),
             "said_needs_review": int((s == "needs_review").sum()),
             "wrong_with_a_guess": int((decided & (s != d)).sum()),
             "errors": int((s == "error").sum()),
             "agreed_on_hard_8": int(((s == d) & df.hard).sum()),
+            "vetoed_by_fact_check": int(df[f"{backend}_vetoed"].astype(str).eq("True").sum()) if col == "suggestion" else 0,
             "avg_seconds": round(df[f"{backend}_seconds"].mean(), 1),
             "of": len(df)}
 
@@ -78,7 +80,8 @@ def main(argv=None):
         backends.append("claude")
     out.to_csv(REVIEW / "llm_comparison.csv", index=False)
 
-    table = pd.DataFrame([summary(out, b) for b in backends])
+    table = pd.DataFrame([row for b in backends for row in (
+        summary(out, b, "raw", f"{b}: model alone"), summary(out, b, "suggestion", f"{b}: after fact check"))])
     table.to_csv(REVIEW / "llm_comparison_summary.csv", index=False)
     print("\n" + table.to_string(index=False))
     print("\nSaved: data/review/llm_comparison.csv and llm_comparison_summary.csv")

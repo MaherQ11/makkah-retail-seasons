@@ -34,6 +34,17 @@ Rules:
 COVID curfews (before 21 Jun 2020) lowered it; when most cities move together it is a market-wide week, not an error.
 - Merging two names changes the data, so only suggest "map" when spelling AND sales level both match.
 
+Decide in this order:
+1. If "explained_by_calendar" is true, the week is real: suggest "keep".
+2. If "market_wide_move" is true, the whole market moved that week: suggest "keep".
+3. For names: suggest "map" only if "sales_levels_match" is true; if it is false, suggest "separate".
+4. Otherwise answer "needs_review". Never invent a fact that is not in the input.
+
+Examples:
+- facts {"calendar_events": "Eid al-Fitr", "explained_by_calendar": true} -> {"suggestion": "keep", "confidence": "high", ...}
+- facts {"spelling_similarity": 0.9, "level_ratio_pdf_to_csv": 0.25, "sales_levels_match": false} -> {"suggestion": "separate", ...}
+- facts {"calendar_events": "", "explained_by_calendar": false, "market_wide_move": false} -> {"suggestion": "needs_review", ...}
+
 Answer with JSON only:
 {"suggestion": one of ALLOWED or "needs_review",
  "confidence": "high" | "medium" | "low",
@@ -48,7 +59,7 @@ def _is_local(url: str) -> bool:
 def _ask_local(system: str, prompt: str) -> str:
     if not _is_local(LOCAL_URL):  # the local backend must never send data off the machine
         raise RuntimeError(f"OLLAMA_URL must point to this machine (localhost), not {LOCAL_URL}.")
-    body = json.dumps({"model": LOCAL_MODEL, "stream": False, "format": "json", "options": {"temperature": 0},
+    body = json.dumps({"model": LOCAL_MODEL, "stream": False, "format": "json", "options": {"temperature": 0, "num_ctx": 2048}, "keep_alive": "2m",
                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}).encode()
     req = urllib.request.Request(f"{LOCAL_URL}/api/chat", data=body, headers={"Content-Type": "application/json"})
     try:
@@ -70,8 +81,34 @@ def _ask_claude(system: str, prompt: str, client=None) -> str:
     return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
 
 
+def derived_facts(ctx: dict) -> dict:
+    """Spell out the yes/no facts the decision depends on, so a small model doesn't have to work them out."""
+    out = dict(ctx)
+    if ctx["check"] == "outlier":
+        out["explained_by_calendar"] = bool(ctx.get("calendar_events"))
+        out["market_wide_move"] = ctx.get("share_moving_same_way", 0) >= 0.3
+    if ctx["check"] == "name_mismatch":
+        r = ctx.get("level_ratio_pdf_to_csv")
+        out["sales_levels_match"] = r is not None and 0.67 <= r <= 1.5
+    return out
+
+
+def contradicts_facts(suggestion: str, facts: dict) -> str:
+    """Return why a model's suggestion contradicts the facts it was given, or "" if it doesn't."""
+    if suggestion == "exclude" and facts.get("explained_by_calendar"):
+        return f"الأسبوع فيه {facts.get('calendar_events')}"
+    if suggestion == "exclude" and facts.get("market_wide_move"):
+        return "باقي السوق تحرك نفس الأسبوع"
+    if suggestion == "map" and facts.get("sales_levels_match") is False:
+        return f"مبيعات الاسمين مختلفة (النسبة {facts.get('level_ratio_pdf_to_csv')})"
+    if suggestion == "separate" and facts.get("sales_levels_match") and facts.get("spelling_similarity", 0) >= 0.8:
+        return "الاسمين متشابهين ومبيعاتهم متقاربة"
+    return ""
+
+
 def review(issue: dict, ctx: dict, rule: dict, backend: str = "local", client=None) -> dict:
     allowed = sorted(ALLOWED.get(ctx["check"], set()))
+    ctx = derived_facts(ctx)
     system = SYSTEM.replace("ALLOWED", str(allowed))
     prompt = (f"ALLOWED decisions for this check: {allowed}\n\n"
               f"Issue:\n{json.dumps({k: issue[k] for k in ('issue_id', 'check', 'key', 'detail', 'evidence', 'severity')}, ensure_ascii=False)}\n\n"
@@ -94,5 +131,12 @@ def review(issue: dict, ctx: dict, rule: dict, backend: str = "local", client=No
     reason = str(out.get("explanation_ar", "")).strip()
     if out.get("what_to_check"):
         reason += f" | تحقق من: {str(out['what_to_check']).strip()}"
-    return dict(suggestion=sugg, confidence=out.get("confidence", "low"), needs_human=True, basis=rule.get("basis", ""),
-                reason=reason or rule["reason"], model=model)
+    raw, confidence = sugg, out.get("confidence", "low")
+
+    # The code checks the model against the facts: a suggestion that contradicts them is not passed on.
+    why = contradicts_facts(sugg, ctx)
+    if why:
+        sugg, confidence = rule["suggestion"], rule["confidence"]
+        reason = f"⚠️ النموذج اقترح '{raw}' بس هذا يناقض الحقائق ({why})، فرجعنا لاقتراح القواعد. {rule['reason']}"
+    return dict(suggestion=sugg, confidence=confidence, needs_human=True, basis=rule.get("basis", ""),
+                reason=reason or rule["reason"], model=model, model_raw=raw, vetoed=bool(why))
