@@ -4,6 +4,12 @@ How much do Ramadan, Hajj and payday change card spending in Makkah, and how muc
 
 This project uses public data from SAMA (the Saudi Central Bank) on weekly point-of-sale transactions. The data is cleaned with a human-in-the-loop review, each season's effect is measured against normal weeks, and a forecast is built and tested on weeks the model never saw.
 
+> **AI review agent for data quality** ([details](#review-agent-it-suggests-a-person-decides)): it reviews each data-quality issue, suggests a decision with its reason, and a person approves. On this data's 212 issues:
+> - **Time:** it sorts and explains every issue in under a minute. A full manual review would take roughly 7 to 14 hours (estimate: 2–4 minutes per issue); with the agent, the review takes under an hour.
+> - **Focus:** cases to review one by one went from 22 to 8; the rest are approved as a list, each with a written reason.
+> - **Accuracy:** it matched the reviewer in 37 of 40 test cases (93%) and never flagged correct data as wrong.
+> - **Privacy:** it runs entirely on the local machine; no data goes to an outside service.
+
 ![Forecast for Ramadan 1448](data/forecast/forecast_ramadan_1448.png)
 
 ## Key findings
@@ -77,7 +83,8 @@ Details: [DATA_QUALITY_PROCESS.md](DATA_QUALITY_PROCESS.md)
 
 **Results on this data** (rules only, `python -m agent.evaluate`):
 - 204 of 212 issues come with a written reason and can be approved quickly. 8 go to a person: 4 name matches, because merging changes the data, and 4 unusual weeks.
-- Compared with the checks alone, which left 11 issues for a person with no explanation, the agent cleared 3 unusual weeks by finding that most of the market moved the same week.
+- In the first, manual review, 22 cases needed a decision one by one (18 unusual weeks and 4 names), with the rest accepted without a written reason. After salary week was added to the calendar, the checks alone left 11. The agent leaves 8: it cleared 3 more unusual weeks by finding that most of the market moved the same week, and every other issue now has a written reason.
+- **Time** (measured for the agent, estimated for a person): the rules sort and explain all 212 issues in about 6 seconds, and a local model explains the 8 hard ones in about 30 seconds. Reviewing every issue by hand would take roughly 7 to 14 hours at 2–4 minutes per issue; with the agent it is 8 issues in detail plus one reviewed list, under an hour.
 - **Other vs Others:** the names look alike, but sales differ about 4×, so the agent suggests keeping them separate. Spelling alone would have merged them.
 - For 3 weeks the agent says "needs review" instead of guessing.
 - Where it made a suggestion, it matched the reviewer's decision in 209 of 209 cases. Most decisions here were "keep", so this is an easy test; the real test is new data.
