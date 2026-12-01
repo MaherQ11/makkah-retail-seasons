@@ -153,19 +153,12 @@ One row per issue. The reviewer fills `decision` using these words:
 | `outlier` | `keep` (real) or `exclude` (flag the week so analysis skips it — nothing is deleted) |
 | `missing_weeks` | `document` (no data to add) |
 
-To save time, `low` outliers are pre-filled `keep` and missing weeks `document`; name issues get the closest name pre-filled in `value` but the decision is left to the reviewer.
+Every decision is left empty: nothing is decided until the reviewer approves it, either one by one or as a reviewed list in the review screen (`streamlit run agent/review_app.py`). Name issues get the closest name filled in `value`, but not the decision. The review agent (`python -m agent.run`) adds suggestions in a separate file.
 """)
 code("""
 dec_path = REVIEW / "decisions.csv"
-def prefill(r):
-    if r["check"] == "outlier" and r["severity"] == "low":
-        return "keep"
-    if r["check"] == "missing_weeks":
-        return "document"
-    return ""
-
 template = report[["issue_id", "check", "key", "severity", "detail", "suggestion"]].copy()
-template["decision"] = template.apply(prefill, axis=1)
+template["decision"] = ""  # no decision is made automatically
 template["value"] = [ev.split("'")[1] if c == "name_mismatch" and "'" in ev else ""
                      for c, ev in zip(report["check"], report["evidence"])]
 template["note"], template["reviewer"] = "", ""

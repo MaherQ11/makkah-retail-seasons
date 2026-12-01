@@ -44,7 +44,7 @@ How the data in this project is checked before analysis. The process is written 
 
 1. Never edit raw, interim or clean data. Only write to `data/review/`.
 2. Never overwrite an existing decision. New issues are appended; issue ids are stable hashes of `check | table | key`, so a re-run finds the same issue under the same id.
-3. Pre-fill only where the answer is mechanical (`low` outliers → `keep`, gaps → `document`). Leave every judgement call empty.
+3. Pre-fill no decision. Every decision is made by the reviewer, one by one or as a reviewed list in the review screen; bulk approvals are recorded as such in `note`.
 4. For each pending issue, give the evidence and a suggestion in plain words; rank by severity.
 5. Report how many issues are pending. Analysis outputs stay marked `provisional` until that number is zero.
 
