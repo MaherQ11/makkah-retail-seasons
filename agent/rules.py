@@ -6,6 +6,8 @@ Anything that would change the data (map, exclude) or that the facts don't expla
 """
 from __future__ import annotations
 
+from agent.labels import ar, ar_date
+
 # Decisions the reviewer can record, per check (same list as notebook 03)
 ALLOWED = {
     "name_mismatch": {"map", "separate"},
@@ -49,7 +51,7 @@ def triage(ctx: dict) -> dict:
     if check == "outlier":
         pct, share, events = ctx["pct_vs_neighbouring_weeks"], ctx["share_moving_same_way"], ctx["calendar_events"]
         direction = "أعلى" if pct > 0 else "أقل"
-        base = f"{ctx['entity']} أسبوع {ctx['week']}: {direction} من الأسابيع اللي حوله بـ {abs(pct):.0f}%."
+        base = f"{ar(ctx['entity'])}، أسبوع {ar_date(ctx['week'])}: {direction} من الأسابيع اللي حوله بـ {abs(pct):.0f}%."
         if events:
             return dict(suggestion="keep", confidence="high", needs_human=False, basis="calendar event",
                         reason=f"{base} الأسبوع فيه {_ar(events)}، وهذا يفسّر الحركة. رقم حقيقي، نبقيه.")
