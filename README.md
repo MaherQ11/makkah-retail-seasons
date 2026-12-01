@@ -45,11 +45,12 @@ The model is a regression on log sales: a growth trend plus one multiplier per s
 
 ## Data-quality process
 
-The checks are built so that an automated agent could run them later, while every decision that changes the data stays with a person.
+The checks find issues and a review agent explains them, while every decision that changes the data stays with a person.
 
 ```
-01 structural cleaning → 02 automatic checks → human review → 03 apply decisions → analysis
-   (no judgement)        (finds, never fixes)  decisions.csv  (only what was approved)
+01 structural cleaning → 02 automatic checks → review agent → human review → 03 apply decisions → analysis
+   (no judgement)        (finds, never fixes)  (explains,       decisions.csv  (only what was approved)
+                                                suggests)
 ```
 
 - 6 automatic checks: missing or duplicate weeks, irregular week spacing, parts not summing to the total, city-name mismatches, outliers, and values SAMA changed between reports.
@@ -58,6 +59,35 @@ The checks are built so that an automated agent could run them later, while ever
 - One real finding from the review: a jump across almost every city in the week of 27 Sep 2026 turned out to be a salary week right after National Day. Salary week was added as a calendar event, and medium-severity outlier flags dropped from 18 to 7.
 
 Details: [DATA_QUALITY_PROCESS.md](DATA_QUALITY_PROCESS.md)
+
+## Review agent: it suggests, a person decides
+
+**Why it matters.** Preparing and cleaning data is still a large share of an analyst's week: in Anaconda's 2021 State of Data Science survey, respondents reported spending 39% of their time on data prep and cleansing, more than on model training, selection and deployment combined ([InfoWorld](https://www.infoworld.com/article/3627276/data-science-needs-drudges.html)). Companies now want AI agents to take on this work, yet in a 2026 survey of 540+ data leaders, data quality and trust were the number-one barrier to putting AI agents into production ([Modern Data Report via CXOToday](https://cxotoday.com/ai/the-ai-agent-data-bottleneck-57-of-firms-pilot-agents-but-only-8-have-production-ready-data/)). Gartner published research on AI agents for data quality in October 2026 ([Gartner](https://www.gartner.com/en/documents/8585073)). Research on data cleaning argues for keeping the person in the loop, with transparency on what changes, rather than handing full control to an agent ([VLDB 2026 workshop paper](https://www.vldb.org/2026/Workshops/VLDB-Workshops-2026/QDB/QDB26_5.pdf)).
+
+**What the agent does** ([`agent/`](agent/)):
+
+| Step | What happens | Changes the data? |
+|---|---|---|
+| Gather facts (`context.py`) | For each issue: the value against its neighbouring weeks, the Hijri and Gregorian events that week, and how many other cities or sectors moved the same way. For names: spelling similarity and sales level where the two sources meet | No |
+| Triage (`rules.py`) | Suggests a decision with a confidence and a reason in simple Arabic. Explained issues are marked for quick approval; anything that would change the data, or that the facts don't explain, goes to a person | No |
+| Explain (`llm.py`, optional) | Claude reviews only the issues sent to a person. Its answer is limited to the allowed decisions, and any other answer becomes "needs review" | No |
+| Review screen (`review_app.py`) | Shows the issue, the chart, the agent's suggestion and the facts behind it. The reviewer approves or decides otherwise; each decision is saved with name, time taken and whether it agreed with the agent | Writes `decisions.csv` only on the reviewer's click |
+
+![How the agent handled the issues](data/review/agent_triage.png)
+
+**Results on this data** (rules only, `python -m agent.evaluate`):
+- 204 of 212 issues come with a written reason and can be approved quickly. 8 go to a person: 4 name matches, because merging changes the data, and 4 unusual weeks.
+- Compared with the checks alone, which left 11 issues for a person with no explanation, the agent cleared 3 unusual weeks by finding that most of the market moved the same week.
+- **Other vs Others:** the names look alike, but sales differ about 4×, so the agent suggests keeping them separate. Spelling alone would have merged them.
+- For 3 weeks the agent says "needs review" instead of guessing.
+- Where it made a suggestion, it matched the reviewer's decision in 209 of 209 cases. Most decisions here were "keep", so this is an easy test; the real test is new data.
+
+```bash
+python -m agent.run                 # rules only, no API key needed
+python -m agent.run --mode llm      # + Claude for issues sent to a person (needs ANTHROPIC_API_KEY)
+streamlit run agent/review_app.py   # review screen; practice mode works on a separate copy
+python -m agent.evaluate            # compare the agent with the decisions made
+```
 
 ## Notebooks
 
@@ -86,7 +116,7 @@ Each notebook is generated from its `build_0X.py` script. The checks live in [`d
 ## Run
 
 ```bash
-pip install pandas numpy matplotlib statsmodels pdfplumber hijridate nbformat jupyter
+pip install -r requirements.txt
 for i in 1 2 3 4 5; do python build_0$i.py && jupyter nbconvert --to notebook --execute --inplace 0${i}_*.ipynb; done
 ```
 

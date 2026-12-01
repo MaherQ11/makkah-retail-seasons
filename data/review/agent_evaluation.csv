@@ -1,0 +1,5 @@
+group,check,issues,agent_unsure,agreed
+quick approval,missing_weeks,3,0,3
+quick approval,outlier,201,0,201
+sent to a person,name_mismatch,4,0,4
+sent to a person,outlier,4,3,1

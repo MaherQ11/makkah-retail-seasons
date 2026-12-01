@@ -1,0 +1,10 @@
+pandas
+numpy
+matplotlib
+statsmodels
+pdfplumber
+hijridate
+nbformat
+jupyter
+streamlit
+anthropic

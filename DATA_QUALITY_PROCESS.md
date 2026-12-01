@@ -47,3 +47,12 @@ How the data in this project is checked before analysis. The process is written 
 3. Pre-fill only where the answer is mechanical (`low` outliers → `keep`, gaps → `document`). Leave every judgement call empty.
 4. For each pending issue, give the evidence and a suggestion in plain words; rank by severity.
 5. Report how many issues are pending. Analysis outputs stay marked `provisional` until that number is zero.
+
+## Review agent
+
+`agent/` sits between the checks and the person. It reads `issues.csv`, gathers facts for each issue, and writes `data/review/agent_suggestions.csv`: a suggested decision, a confidence and a reason. It never writes `decisions.csv`. Only the review screen does, when the reviewer clicks, and every decision records who made it, when, how long it took and whether it agreed with the agent.
+
+Rules for the agent:
+- Suggest only decisions from the allowed list above; otherwise answer `needs_review`.
+- Merging names or excluding weeks changes the data, so these always go to a person.
+- When the facts don't explain an issue, say so instead of guessing.
