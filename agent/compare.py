@@ -1,6 +1,7 @@
 """Compare the local model with Claude on the same issues, against the reviewer's decisions.
 
-    python -m agent.compare                      # local model only
+    python -m agent.compare                      # local model, one call per issue (workflow)
+    python -m agent.compare --agent              # + local tool-using agent that looks facts up itself
     python -m agent.compare --with-claude        # + Claude's API (sends issue facts to Anthropic)
 
 Uses the 8 issues the rules send to a person plus 32 others picked at random (fixed seed),
@@ -35,14 +36,19 @@ def run_backend(sample: pd.DataFrame, backend: str) -> pd.DataFrame:
         ctx = build_context(issue)
         t0 = time.time()
         try:
-            s = llm.review(issue.to_dict(), ctx, triage(ctx), backend=backend)
+            if backend == "agent":
+                from agent import tool_agent
+                s = tool_agent.review(issue.to_dict(), triage(ctx))
+            else:
+                s = llm.review(issue.to_dict(), ctx, triage(ctx), backend=backend)
             err = ""
         except Exception as e:  # keep going; record the failure
             s, err = {"suggestion": "error", "confidence": "", "reason": "", "model_raw": "error", "vetoed": False}, str(e)[:200]
         rows.append({"issue_id": issue.issue_id, f"{backend}_raw": s.get("model_raw", s["suggestion"]),
                      f"{backend}_vetoed": s.get("vetoed", False), f"{backend}_suggestion": s["suggestion"],
                      f"{backend}_confidence": s["confidence"], f"{backend}_reason": s["reason"],
-                     f"{backend}_seconds": round(time.time() - t0, 1), f"{backend}_error": err})
+                     f"{backend}_seconds": round(time.time() - t0, 1), f"{backend}_error": err,
+                     f"{backend}_steps": s.get("steps", ""), f"{backend}_tools": s.get("tools_used", "")})
         print(f"  {backend} {i}/{len(sample)}: {issue.key} → {s['suggestion']}", flush=True)
     return pd.DataFrame(rows)
 
@@ -63,6 +69,8 @@ def summary(df: pd.DataFrame, backend: str, col: str = "suggestion", label: str 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
+    ap.add_argument("--agent", action="store_true", help="also run the local tool-using agent")
+    ap.add_argument("--only-agent", action="store_true", help="run only the tool-using agent")
     ap.add_argument("--with-claude", action="store_true", help="also run Claude's API (data leaves the machine)")
     ap.add_argument("--extra", type=int, default=32, help="how many easy issues to add to the hard ones")
     args = ap.parse_args(argv)
@@ -73,8 +81,13 @@ def main(argv=None):
     print(f"{len(sample)} issues ({int(sample.hard.sum())} hard). Local model: {llm.LOCAL_MODEL}")
 
     out = sample[["issue_id", "check", "key", "hard", "decision"]]
-    out = out.merge(run_backend(sample, "local"), on="issue_id")
-    backends = ["local"]
+    backends = []
+    if not args.only_agent:
+        out = out.merge(run_backend(sample, "local"), on="issue_id")
+        backends.append("local")
+    if args.agent or args.only_agent:
+        out = out.merge(run_backend(sample, "agent"), on="issue_id")
+        backends.append("agent")
     if args.with_claude:
         out = out.merge(run_backend(sample, "claude"), on="issue_id")
         backends.append("claude")
@@ -82,6 +95,9 @@ def main(argv=None):
 
     table = pd.DataFrame([row for b in backends for row in (
         summary(out, b, "raw", f"{b}: model alone"), summary(out, b, "suggestion", f"{b}: after fact check"))])
+    if "agent_steps" in out:
+        table["avg_tool_calls"] = [None] * len(table)
+        table.loc[table.model.str.startswith("agent"), "avg_tool_calls"] = round(pd.to_numeric(out.agent_steps).mean(), 1)
     table.to_csv(REVIEW / "llm_comparison_summary.csv", index=False)
     print("\n" + table.to_string(index=False))
     print("\nSaved: data/review/llm_comparison.csv and llm_comparison_summary.csv")

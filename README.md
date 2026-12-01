@@ -104,6 +104,8 @@ Details: [DATA_QUALITY_PROCESS.md](DATA_QUALITY_PROCESS.md)
 
 The rules alone also score 37 of 40 with 0 mistakes on these issues, so the model's value here is the written explanation, not a better decision. Its Arabic is still stiff. Throughout, no model answer could change the data: every decision stays with the reviewer.
 
+**Tool-using agent** (`agent/tool_agent.py`). The workflow above calls the model once with facts the code gathered. The agent instead gets read-only tools (sales around a week, the calendar, how other cities moved, a comparison of two names), decides which to call, and submits a suggestion when it is ready. The same fact check and the same rule apply: it suggests, a person decides. It runs on a local model, with at most 6 tool calls per issue.
+
 ```bash
 python -m agent.run                                   # rules only, fully local
 ollama pull qwen2.5:7b                                # once: download a local model (~5 GB)
@@ -111,7 +113,7 @@ python -m agent.run --mode llm                        # + local model for issues
 python -m agent.run --mode llm --backend claude --allow-cloud   # optional: Claude's API (data leaves the machine)
 streamlit run agent/review_app.py                     # review screen; practice mode works on a separate copy
 python -m agent.evaluate                              # compare the agent with the decisions made
-python -m agent.compare                               # local model (and optionally Claude) vs the decisions made
+python -m agent.compare --agent                       # local workflow vs local tool-using agent vs the decisions made
 ```
 
 ## Notebooks

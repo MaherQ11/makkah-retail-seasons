@@ -3,6 +3,7 @@
     python -m agent.run                                   # rules only, fully local
     python -m agent.run --mode llm                        # + a local model (Ollama) for issues sent to a person
     python -m agent.run --mode llm --backend claude --allow-cloud   # use Claude's API instead (data leaves the machine)
+    python -m agent.run --mode agent                      # + local tool-using agent for issues sent to a person
     python -m agent.run --all                             # also re-suggest issues that already have a decision
 
 Writes data/review/agent_suggestions.csv. It never writes decisions.csv.
@@ -25,7 +26,7 @@ OUT = REVIEW / "agent_suggestions.csv"
 
 def main(argv=None, client=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["rules", "llm"], default="rules")
+    ap.add_argument("--mode", choices=["rules", "llm", "agent"], default="rules")
     ap.add_argument("--backend", choices=["local", "claude"], default="local")
     ap.add_argument("--allow-cloud", action="store_true", help="allow sending issue facts to Anthropic's API")
     ap.add_argument("--all", action="store_true", help="include issues that already have a decision")
@@ -48,6 +49,9 @@ def main(argv=None, client=None):
         if args.mode == "llm" and s["needs_human"]:
             from agent import llm
             s = llm.review(issue.to_dict(), ctx, s, backend=args.backend, client=client)
+        elif args.mode == "agent" and s["needs_human"]:
+            from agent import tool_agent  # local tool-using agent
+            s = tool_agent.review(issue.to_dict(), s, client=client)
         rows.append({"issue_id": issue.issue_id, "check": issue.check, "key": issue.key, **s,
                      "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")})
 
@@ -60,7 +64,7 @@ def main(argv=None, client=None):
 
     n = len(rows)
     quick = sum(not r["needs_human"] for r in rows)
-    where = "this machine only" if args.mode == "rules" or args.backend == "local" else "Anthropic API"
+    where = "this machine only" if args.mode in ("rules", "agent") or args.backend == "local" else "Anthropic API"
     print(f"{n} issues reviewed by the agent ({args.mode}, data stayed on: {where}).")
     print(f"  {quick} explained by the facts → quick approval")
     print(f"  {n - quick} sent to a person for a closer look")
