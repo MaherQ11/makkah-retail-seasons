@@ -1,3 +1,5 @@
-model,agreed,said_needs_review,wrong_with_a_guess,errors,agreed_on_hard_8,vetoed_by_fact_check,avg_seconds,of
-local: model alone,36,3,1,0,4,0,7.7,40
-local: after fact check,37,3,0,0,5,1,7.7,40
+model,agreed,said_needs_review,wrong_with_a_guess,errors,agreed_on_hard_8,vetoed_by_fact_check,avg_seconds,of,avg_tool_calls
+local: model alone,36,3,1,0,4,0,3.6,40,
+local: after fact check,37,3,0,0,5,1,3.6,40,
+agent: model alone,27,1,12,0,3,0,5.7,40,2.8
+agent: after fact check,36,1,3,0,5,9,5.7,40,2.8

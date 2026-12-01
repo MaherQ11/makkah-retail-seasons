@@ -106,6 +106,21 @@ The rules alone also score 37 of 40 with 0 mistakes on these issues, so the mode
 
 **Tool-using agent** (`agent/tool_agent.py`). The workflow above calls the model once with facts the code gathered. The agent instead gets read-only tools (sales around a week, the calendar, how other cities moved, a comparison of two names), decides which to call, and submits a suggestion when it is ready. The same fact check and the same rule apply: it suggests, a person decides. It runs on a local model, with at most 6 tool calls per issue.
 
+Same 40 issues, same local model (qwen2.5:7b), run on a Windows PC:
+
+| | Workflow | Agent |
+|---|---|---|
+| Agreed with the reviewer, model alone | 36 | 27 |
+| Wrong with a guess, model alone | 1 | **12** |
+| Agreed after the fact check | **37** | 36 |
+| Wrong after the fact check | **0** | 3 |
+| Suggestions blocked by the fact check | 1 | 9 |
+| Tool calls per issue | – | 2.8 |
+
+The agent looked up the right things: for every unusual week it checked the calendar, the sales around it and the other cities, and for names it also compared other candidates on its own. It still leaned towards excluding weeks, 11 times, including weeks where its own calendar lookup returned Ramadan or Eid. The fact check blocked 9 of these. The 3 left are weeks with no known event that the reviewer kept, and they go to the reviewer either way.
+
+**Takeaway:** with a small local model, more freedom meant more mistakes. Giving it the facts already worked out (the workflow) was more reliable than letting it find them. The workflow stays the default; the agent is kept as an experiment to re-test with larger local models.
+
 ```bash
 python -m agent.run                                   # rules only, fully local
 ollama pull qwen2.5:7b                                # once: download a local model (~5 GB)
