@@ -87,6 +87,20 @@ Details: [DATA_QUALITY_PROCESS.md](DATA_QUALITY_PROCESS.md)
 - The optional language model runs on your own machine through [Ollama](https://ollama.com). The code refuses to send to any address other than `localhost`.
 - Using Claude's API instead has to be switched on explicitly with `--allow-cloud`, and the run says where the data went.
 
+**Local model test** (`python -m agent.compare`, qwen2.5:7b through Ollama on a MacBook Air, 40 issues: the 8 hard ones plus 32 picked at random):
+
+| | Result |
+|---|---|
+| Agreed with the reviewer | 30 of 40 |
+| Said "needs review" instead of guessing | 3 |
+| Wrong, and said so with high confidence | **7** |
+| Average time per issue | 6.5 seconds |
+
+The 7 wrong answers are the reason a person decides:
+- It suggested **excluding 6 real weeks**. 5 of them had the explanation in the facts it was given, such as Ramadan or Eid al-Fitr, and it still called them unexplained.
+- It suggested **merging Other and Others**, saying their sales levels match. The facts it was given showed about a 4× difference. The rules got this one right.
+- In this setup none of these could change the data: every model answer goes to the review screen, and the decision stays with the reviewer.
+
 ```bash
 python -m agent.run                                   # rules only, fully local
 ollama pull qwen2.5:7b                                # once: download a local model (~5 GB)
@@ -94,6 +108,7 @@ python -m agent.run --mode llm                        # + local model for issues
 python -m agent.run --mode llm --backend claude --allow-cloud   # optional: Claude's API (data leaves the machine)
 streamlit run agent/review_app.py                     # review screen; practice mode works on a separate copy
 python -m agent.evaluate                              # compare the agent with the decisions made
+python -m agent.compare                               # local model (and optionally Claude) vs the decisions made
 ```
 
 ## Notebooks
