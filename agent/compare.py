@@ -1,0 +1,88 @@
+"""Compare the local model with Claude on the same issues, against the reviewer's decisions.
+
+    python -m agent.compare                      # local model only
+    python -m agent.compare --with-claude        # + Claude's API (sends issue facts to Anthropic)
+
+Uses the 8 issues the rules send to a person plus 32 others picked at random (fixed seed),
+so both models see easy and hard cases. Writes data/review/llm_comparison.csv
+and prints a summary. Nothing is written to decisions.csv or agent_suggestions.csv.
+"""
+from __future__ import annotations
+
+import argparse
+import time
+from pathlib import Path
+
+import pandas as pd
+
+from agent import llm
+from agent.context import build_context
+from agent.rules import triage
+
+REVIEW = Path("data/review")
+
+
+def pick(issues: pd.DataFrame, n_extra: int, seed: int = 7) -> pd.DataFrame:
+    flags = issues.apply(lambda r: triage(build_context(r))["needs_human"], axis=1)
+    hard = issues[flags]
+    easy = issues[~flags].sample(min(n_extra, (~flags).sum()), random_state=seed)
+    return pd.concat([hard, easy]).assign(hard=lambda d: d.issue_id.isin(hard.issue_id))
+
+
+def run_backend(sample: pd.DataFrame, backend: str) -> pd.DataFrame:
+    rows = []
+    for i, (_, issue) in enumerate(sample.iterrows(), 1):
+        ctx = build_context(issue)
+        t0 = time.time()
+        try:
+            s = llm.review(issue.to_dict(), ctx, triage(ctx), backend=backend)
+            err = ""
+        except Exception as e:  # keep going; record the failure
+            s, err = {"suggestion": "error", "confidence": "", "reason": ""}, str(e)[:200]
+        rows.append({"issue_id": issue.issue_id, f"{backend}_suggestion": s["suggestion"],
+                     f"{backend}_confidence": s["confidence"], f"{backend}_reason": s["reason"],
+                     f"{backend}_seconds": round(time.time() - t0, 1), f"{backend}_error": err})
+        print(f"  {backend} {i}/{len(sample)}: {issue.key} → {s['suggestion']}", flush=True)
+    return pd.DataFrame(rows)
+
+
+def summary(df: pd.DataFrame, backend: str) -> dict:
+    s, d = df[f"{backend}_suggestion"], df["decision"]
+    decided = ~s.isin(["needs_review", "error"])
+    return {"model": backend,
+            "agreed": int((s == d).sum()),
+            "said_needs_review": int((s == "needs_review").sum()),
+            "wrong_with_a_guess": int((decided & (s != d)).sum()),
+            "errors": int((s == "error").sum()),
+            "agreed_on_hard_8": int(((s == d) & df.hard).sum()),
+            "avg_seconds": round(df[f"{backend}_seconds"].mean(), 1),
+            "of": len(df)}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--with-claude", action="store_true", help="also run Claude's API (data leaves the machine)")
+    ap.add_argument("--extra", type=int, default=32, help="how many easy issues to add to the hard ones")
+    args = ap.parse_args(argv)
+
+    issues = pd.read_csv(REVIEW / "issues.csv", dtype=str).fillna("")
+    decisions = pd.read_csv(REVIEW / "decisions.csv", dtype=str).fillna("")
+    sample = pick(issues, args.extra).merge(decisions[["issue_id", "decision"]], on="issue_id")
+    print(f"{len(sample)} issues ({int(sample.hard.sum())} hard). Local model: {llm.LOCAL_MODEL}")
+
+    out = sample[["issue_id", "check", "key", "hard", "decision"]]
+    out = out.merge(run_backend(sample, "local"), on="issue_id")
+    backends = ["local"]
+    if args.with_claude:
+        out = out.merge(run_backend(sample, "claude"), on="issue_id")
+        backends.append("claude")
+    out.to_csv(REVIEW / "llm_comparison.csv", index=False)
+
+    table = pd.DataFrame([summary(out, b) for b in backends])
+    table.to_csv(REVIEW / "llm_comparison_summary.csv", index=False)
+    print("\n" + table.to_string(index=False))
+    print("\nSaved: data/review/llm_comparison.csv and llm_comparison_summary.csv")
+
+
+if __name__ == "__main__":
+    main()
