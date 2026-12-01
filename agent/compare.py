@@ -98,6 +98,7 @@ def main(argv=None):
     if "agent_steps" in out:
         table["avg_tool_calls"] = [None] * len(table)
         table.loc[table.model.str.startswith("agent"), "avg_tool_calls"] = round(pd.to_numeric(out.agent_steps).mean(), 1)
+    table.insert(1, "local_model", llm.LOCAL_MODEL)
     table.to_csv(REVIEW / "llm_comparison_summary.csv", index=False)
     print("\n" + table.to_string(index=False))
     print("\nSaved: data/review/llm_comparison.csv and llm_comparison_summary.csv")

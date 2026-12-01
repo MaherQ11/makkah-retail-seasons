@@ -106,20 +106,21 @@ The rules alone also score 37 of 40 with 0 mistakes on these issues, so the mode
 
 **Tool-using agent** (`agent/tool_agent.py`). The workflow above calls the model once with facts the code gathered. The agent instead gets read-only tools (sales around a week, the calendar, how other cities moved, a comparison of two names), decides which to call, and submits a suggestion when it is ready. The same fact check and the same rule apply: it suggests, a person decides. It runs on a local model, with at most 6 tool calls per issue.
 
-Same 40 issues, same local model (qwen2.5:7b), run on a Windows PC:
+Same 40 issues, run on a Windows PC with two sizes of local model (after the fact check; results per run in `data/review/runs/`):
 
-| | Workflow | Agent |
-|---|---|---|
-| Agreed with the reviewer, model alone | 36 | 27 |
-| Wrong with a guess, model alone | 1 | **12** |
-| Agreed after the fact check | **37** | 36 |
-| Wrong after the fact check | **0** | 3 |
-| Suggestions blocked by the fact check | 1 | 9 |
-| Tool calls per issue | – | 2.8 |
+| | Workflow 7B | Agent 7B | Workflow 14B | Agent 14B |
+|---|---|---|---|---|
+| Agreed with the reviewer | **37** | 36 | **37** | 33 |
+| Said "needs review" | 3 | 1 | 3 | 7 |
+| Wrong with a guess | **0** | 3 | **0** | **0** |
+| Wrong with a guess, before the fact check | 1 | 12 | 0 | 0 |
+| Seconds per issue | 3.6 | 5.7 | 3.1 | 6.8 |
 
-The agent looked up the right things: for every unusual week it checked the calendar, the sales around it and the other cities, and for names it also compared other candidates on its own. It still leaned towards excluding weeks, 11 times, including weeks where its own calendar lookup returned Ramadan or Eid. The fact check blocked 9 of these. The 3 left are weeks with no known event that the reviewer kept, and they go to the reviewer either way.
+- **7B agent:** it looked up the right things, but leaned towards excluding weeks, 11 times, including weeks where its own calendar lookup returned Ramadan or Eid. The fact check blocked 9.
+- **14B agent:** no wrong guesses at all, even before the fact check, and clearer Arabic. It was more cautious: 7 "needs review", including 2 name matches where it used up its tool calls without deciding.
+- **14B workflow:** matched the rules exactly, with no mistakes even before the fact check.
 
-**Takeaway:** with a small local model, more freedom meant more mistakes. Giving it the facts already worked out (the workflow) was more reliable than letting it find them. The workflow stays the default; the agent is kept as an experiment to re-test with larger local models.
+**Takeaway:** a small model did better with the facts worked out for it than with freedom to find them. A larger model made no mistakes either way, and as an agent it chose to say "needs review" rather than guess. The workflow stays the default; the agent is kept as an option for larger models.
 
 ```bash
 python -m agent.run                                   # rules only, fully local
